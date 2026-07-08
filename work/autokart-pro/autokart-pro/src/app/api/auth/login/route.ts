@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { supabase } from "@/lib/supabase";
-import { signToken, type SessionUser } from "@/lib/auth";
+import { supabase, supabaseConfigured } from "@/lib/supabase";
+import { signToken, type SessionUser, DEMO_USER } from "@/lib/auth";
 
 export async function POST(req: NextRequest) {
   try {
@@ -13,24 +13,30 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email,
-      password,
-    });
+    let user: SessionUser;
 
-    if (error || !data.user) {
-      return NextResponse.json({ error: "Invalid email or password" }, { status: 401 });
+    if (supabaseConfigured && supabase) {
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+      });
+
+      if (error || !data.user) {
+        return NextResponse.json({ error: "Invalid email or password" }, { status: 401 });
+      }
+
+      const profile = data.user.user_metadata ?? {};
+      user = {
+        id: data.user.id,
+        email: data.user.email ?? email.toLowerCase(),
+        name: profile.ownerName ?? profile.full_name ?? data.user.email ?? "Owner",
+        role: "owner",
+        shopId: profile.shopId ?? data.user.id,
+        shopName: profile.shopName ?? "AutoKart Shop",
+      };
+    } else {
+      user = { ...DEMO_USER, email, name: "Demo Owner" };
     }
-
-    const profile = data.user.user_metadata ?? {};
-    const user: SessionUser = {
-      id: data.user.id,
-      email: data.user.email ?? email.toLowerCase(),
-      name: profile.ownerName ?? profile.full_name ?? data.user.email ?? "Owner",
-      role: "owner",
-      shopId: profile.shopId ?? data.user.id,
-      shopName: profile.shopName ?? "AutoKart Shop",
-    };
 
     const token = signToken(user);
 

@@ -4,13 +4,16 @@ const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? process.env.SUPABASE
 const supabaseAnonKey =
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? process.env.SUPABASE_ANON_KEY;
 
-if (!supabaseUrl || !supabaseAnonKey) {
-  throw new Error("Supabase environment variables are missing.");
-}
+const looksLikeSupabaseJwt = (value?: string) => Boolean(value && value.startsWith("eyJ"));
 
-export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
-  auth: {
-    persistSession: false,
-    autoRefreshToken: false,
-  },
-});
+export const supabase =
+  supabaseUrl && looksLikeSupabaseJwt(supabaseAnonKey)
+    ? createClient(supabaseUrl, supabaseAnonKey!, {
+        auth: {
+          persistSession: false,
+          autoRefreshToken: false,
+        },
+      })
+    : null;
+
+export const supabaseConfigured = Boolean(supabase);

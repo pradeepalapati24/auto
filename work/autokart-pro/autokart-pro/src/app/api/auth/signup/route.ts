@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { signToken, type SessionUser } from "@/lib/auth";
-import { supabase } from "@/lib/supabase";
+import { signToken, type SessionUser, DEMO_USER } from "@/lib/auth";
+import { supabase, supabaseConfigured } from "@/lib/supabase";
 
 export async function POST(req: NextRequest) {
   try {
@@ -14,42 +14,53 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { data, error } = await supabase.auth.signUp({
-      email,
-      password,
-      options: {
-        data: {
-          shopName,
-          ownerName,
-          phone,
-          role: "owner",
+    let user: SessionUser;
+
+    if (supabaseConfigured && supabase) {
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: {
+          data: {
+            shopName,
+            ownerName,
+            phone,
+            role: "owner",
+          },
         },
-      },
-    });
+      });
 
-    if (error) {
-      return NextResponse.json({ error: error.message }, { status: 400 });
+      if (error) {
+        return NextResponse.json({ error: error.message }, { status: 400 });
+      }
+
+      if (!data.user) {
+        return NextResponse.json(
+          {
+            error:
+              "Account created, but sign-in requires email confirmation in Supabase. Disable email confirmation or confirm the email, then log in.",
+          },
+          { status: 202 }
+        );
+      }
+
+      const profile = data.user.user_metadata ?? {};
+      user = {
+        id: data.user.id,
+        email: data.user.email ?? email.toLowerCase(),
+        name: profile.ownerName ?? ownerName,
+        role: "owner",
+        shopId: profile.shopId ?? data.user.id,
+        shopName: profile.shopName ?? shopName,
+      };
+    } else {
+      user = {
+        ...DEMO_USER,
+        email,
+        name: ownerName,
+        shopName,
+      };
     }
-
-    if (!data.user) {
-      return NextResponse.json(
-        {
-          error:
-            "Account created, but sign-in requires email confirmation in Supabase. Disable email confirmation or confirm the email, then log in.",
-        },
-        { status: 202 }
-      );
-    }
-
-    const profile = data.user.user_metadata ?? {};
-    const user: SessionUser = {
-      id: data.user.id,
-      email: data.user.email ?? email.toLowerCase(),
-      name: profile.ownerName ?? ownerName,
-      role: "owner",
-      shopId: profile.shopId ?? data.user.id,
-      shopName: profile.shopName ?? shopName,
-    };
 
     const token = signToken(user);
 
